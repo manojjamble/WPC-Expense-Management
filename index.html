@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wabale Farm POS</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for specific elements and overrides */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Light gray background */
+            display: flex;
+            justify-content: center;
+            align-items: flex-start; /* Align to top for better mobile feel */
+            min-height: 100vh;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        #app-container {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 420px; /* Typical mobile width */
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: calc(100vh - 20px); /* Fill screen height minus padding */
+        }
+
+        header {
+            background-color: #FF5722; /* Deep Orange */
+            color: white;
+            padding: 1rem;
+            text-align: center;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .nav-bar {
+            display: flex;
+            justify-content: space-around;
+            background-color: #e0e0e0; /* Light gray for nav */
+            padding: 0.75rem 0;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .nav-button {
+            flex-grow: 1;
+            padding: 0.75rem 0;
+            text-align: center;
+            cursor: pointer;
+            font-weight: 500;
+            color: #555;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .nav-button.active {
+            background-color: #FF5722;
+            color: white;
+            border-radius: 6px;
+            margin: 0 5px; /* Small margin for active state */
+        }
+
+        .page-content {
+            flex-grow: 1;
+            padding: 1.5rem;
+            overflow-y: auto; /* Enable scrolling for content */
+        }
+
+        /* Billing Page Styles */
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .menu-box {
+            border-radius: 12px;
+            padding: 1rem;
+            text-align: center;
+            color: white;
+            position: relative;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 120px; /* Ensure boxes have a minimum height */
+        }
+
+        .menu-box:active {
+            transform: scale(0.98);
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .menu-box h3 {
+            margin-top: 0;
+            font-size: 1.25rem; /* Larger font for item name */
+            font-weight: 600;
+        }
+
+        .menu-box p {
+            font-size: 1.5rem; /* Larger font for price */
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+
+        .menu-box .quantity {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            background: #FFC107; /* Amber for quantity bubble */
+            color: #333;
+            border-radius: 50%;
+            padding: 0.3em 0.6em;
+            font-size: 0.9em;
+            font-weight: bold;
+            min-width: 28px;
+            height: 28px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Specific Box Colors */
+        .menu-box.red { background-color: #DC3545; } /* Bootstrap Red */
+        .menu-box.orange { background-color: #FD7E14; } /* Bootstrap Orange */
+        .menu-box.green { background-color: #28A745; } /* Bootstrap Green */
+
+        .order-summary-card {
+            background-color: #fefefe;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .order-summary-card h3 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #333;
+        }
+
+        .order-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px dashed #eee;
+        }
+        .order-item:last-child {
+            border-bottom: none;
+        }
+
+        .order-item span:first-child {
+            font-weight: 500;
+            color: #444;
+        }
+
+        .total-amount-display {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #FF5722;
+            text-align: right;
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 2px solid #eee;
+        }
+
+        .payment-options {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            justify-content: center;
+        }
+
+        .payment-option {
+            flex: 1;
+            background-color: #f0f0f0;
+            padding: 0.75rem;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .payment-option.selected {
+            border-color: #FF5722;
+            background-color: #fff3e0; /* Light orange background */
+            font-weight: 600;
+            color: #FF5722;
+        }
+
+        /* Analytics & Expense Page Styles */
+        .dashboard-card, .expense-entry-card {
+            background-color: #fefefe;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .dashboard-card h4, .expense-entry-card h4 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 0.5rem;
+        }
+
+        .dashboard-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 0;
+            font-size: 1.1rem;
+            border-bottom: 1px dashed #eee;
+        }
+        .dashboard-item:last-child {
+            border-bottom: none;
+        }
+        .dashboard-item .value {
+            font-weight: bold;
+            color: #FF5722;
+        }
+
+        .expense-list {
+            list-style: none;
+            padding: 0;
+            margin-top: 1rem;
+        }
+
+        .expense-list-item {
+            background-color: #f9f9f9;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 0.75rem;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .expense-list-item strong {
+            color: #333;
+            font-size: 1rem;
+        }
+        .expense-list-item span {
+            font-size: 0.9rem;
+            color: #666;
+        }
+        .expense-list-item .amount {
+            font-weight: bold;
+            color: #DC3545; /* Red for expenses */
+            align-self: flex-end; /* Push amount to the right */
+        }
+
+        /* Form elements */
+        .form-group {
+            margin-bottom: 1rem;
+        }
+        .form-group label {
+            display: block;
+            font-size: 0.9rem;
+            color: #555;
+            margin-bottom: 0.3rem;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 1rem;
+            box-sizing: border-box;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: #FF5722;
+            box-shadow: 0 0 0 2px rgba(255, 87, 34, 0.2);
+        }
+
+        .submit-button {
+            background-color: #4CAF50; /* Green for submit */
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        .submit-button:hover {
+            background-color: #45a049;
+        }
+        .submit-button:active {
+            transform: scale(0.99);
+        }
+
+        .message-box {
+            background-color: #e6ffe6; /* Light green for success */
+            color: #333;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+            text-align: center;
+            font-weight: 500;
+            border: 1px solid #a3e6a3;
+            display: none; /* Hidden by default */
+        }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <header>
+            <h1 class="text-2xl font-bold">वाबाळे फार्म</h1>
+        </header>
+
+        <nav class="nav-bar">
+            <div class="nav-button active" data-page="billing">बिलिंग</div>
+            <div class="nav-button" data-page="analytics">अहवाल</div>
+            <div class="nav-button" data-page="expenses">खर्च</div>
+        </nav>
+
+        <main class="page-content">
+            <!-- Billing Page -->
+            <section id="billing-page" class="page active">
+                <div class="menu-grid">
+                    <div class="menu-box red" data-item="मटण थाळी" data-price="250">
+                        <h3>मटण थाळी</h3>
+                        <p>₹250</p>
+                        <span class="quantity" id="qty-मटण थाळी">0</span>
+                    </div>
+                    <div class="menu-box orange" data-item="चिकन थाळी" data-price="200">
+                        <h3>चिकन थाळी</h3>
+                        <p>₹200</p>
+                        <span class="quantity" id="qty-चिकन थाळी">0</span>
+                    </div>
+                    <div class="menu-box green" data-item="व्हेज थाळी" data-price="200">
+                        <h3>व्हेज थाळी</h3>
+                        <p>₹200</p>
+                        <span class="quantity" id="qty-व्हेज थाळी">0</span>
+                    </div>
+                </div>
+
+                <div class="order-summary-card">
+                    <h3>ऑर्डर सारांश</h3>
+                    <div id="selected-items-list">
+                        <!-- Selected items will be rendered here -->
+                        <p class="text-gray-500 text-center" id="no-items-message">कृपया वस्तू निवडा.</p>
+                    </div>
+                    <div class="total-amount-display">
+                        एकूण रक्कम: <span id="total-amount">₹0</span>
+                    </div>
+
+                    <div class="payment-options">
+                        <div class="payment-option selected" data-method="Cash" id="cash-option">रोख</div>
+                        <div class="payment-option" data-method="UPI" id="upi-option">युपीआय</div>
+                    </div>
+
+                    <button class="submit-button mt-6" id="submit-order-btn">ऑर्डर सबमिट करा</button>
+                    <div class="message-box" id="billing-message"></div>
+                </div>
+            </section>
+
+            <!-- Analytics Page -->
+            <section id="analytics-page" class="page hidden">
+                <div class="dashboard-card">
+                    <h4>आजची विक्री</h4>
+                    <div class="dashboard-item">
+                        <span>एकूण विक्री:</span>
+                        <span class="value" id="daily-sales">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>आजचे खर्च:</span>
+                        <span class="value text-red-500" id="daily-expenses">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>आजचा नफा:</span>
+                        <span class="value" id="daily-profit">₹0</span>
+                    </div>
+                </div>
+
+                <div class="dashboard-card">
+                    <h4>या आठवड्याची विक्री</h4>
+                    <div class="dashboard-item">
+                        <span>एकूण विक्री:</span>
+                        <span class="value" id="weekly-sales">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>या आठवड्याचे खर्च:</span>
+                        <span class="value text-red-500" id="weekly-expenses">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>या आठवड्याचा नफा:</span>
+                        <span class="value" id="weekly-profit">₹0</span>
+                    </div>
+                </div>
+
+                <div class="dashboard-card">
+                    <h4>गेल्या महिन्याची विक्री</h4>
+                    <div class="dashboard-item">
+                        <span>एकूण विक्री:</span>
+                        <span class="value" id="monthly-sales">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>गेल्या महिन्याचे खर्च:</span>
+                        <span class="value text-red-500" id="monthly-expenses">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>गेल्या महिन्याचा नफा:</span>
+                        <span class="value" id="monthly-profit">₹0</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Expense Page -->
+            <section id="expenses-page" class="page hidden">
+                <div class="expense-entry-card">
+                    <h4>खर्च जोडा</h4>
+                    <div class="form-group">
+                        <label for="expense-title">शीर्षक:</label>
+                        <input type="text" id="expense-title" placeholder="उदा. दूध खरेदी" class="w-full">
+                    </div>
+                    <div class="form-group">
+                        <label for="expense-vendor">विक्रेता:</label>
+                        <input type="text" id="expense-vendor" placeholder="उदा. अमूल" class="w-full">
+                    </div>
+                    <div class="form-group">
+                        <label for="expense-amount">रक्कम:</label>
+                        <input type="number" id="expense-amount" placeholder="उदा. 150" class="w-full">
+                    </div>
+                    <button class="submit-button" id="add-expense-btn">खर्च जोडा</button>
+                    <div class="message-box" id="expense-message"></div>
+                </div>
+
+                <div class="dashboard-card">
+                    <h4>खर्चाचा सारांश</h4>
+                    <div class="dashboard-item">
+                        <span>आजचे एकूण खर्च:</span>
+                        <span class="value text-red-500" id="expense-daily-total">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>या आठवड्याचे एकूण खर्च:</span>
+                        <span class="value text-red-500" id="expense-weekly-total">₹0</span>
+                    </div>
+                    <div class="dashboard-item">
+                        <span>या महिन्याचे एकूण खर्च:</span>
+                        <span class="value text-red-500" id="expense-monthly-total">₹0</span>
+                    </div>
+                </div>
+
+                <div class="dashboard-card">
+                    <h4>अलीकडील खर्च</h4>
+                    <ul id="recent-expenses-list" class="expense-list">
+                        <p class="text-gray-500 text-center" id="no-expenses-message">कोणतेही खर्च नाहीत.</p>
+                    </ul>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // --- Utility Functions for localStorage ---
+        const getFromLocalStorage = (key) => {
+            try {
+                const data = localStorage.getItem(key);
+                return data ? JSON.parse(data) : [];
+            } catch (e) {
+                console.error(`Error parsing localStorage key "${key}":`, e);
+                return [];
+            }
+        };
+
+        const saveToLocalStorage = (key, data) => {
+            try {
+                localStorage.setItem(key, JSON.stringify(data));
+            } catch (e) {
+                console.error(`Error saving to localStorage key "${key}":`, e);
+            }
+        };
+
+        const showMessage = (elementId, message, type = 'success') => {
+            const msgBox = document.getElementById(elementId);
+            msgBox.textContent = message;
+            msgBox.style.display = 'block';
+            if (type === 'success') {
+                msgBox.style.backgroundColor = '#e6ffe6';
+                msgBox.style.borderColor = '#a3e6a3';
+            } else {
+                msgBox.style.backgroundColor = '#ffe6e6';
+                msgBox.style.borderColor = '#e6a3a3';
+            }
+            setTimeout(() => {
+                msgBox.style.display = 'none';
+            }, 3000); // Hide after 3 seconds
+        };
+
+        // --- Global App State ---
+        let selectedItems = {}; // { "Item Name": quantity, ... }
+        let totalAmount = 0;
+        let paymentMethod = 'Cash'; // Default payment method
+
+        const menuItemsData = {
+            "मटण थाळी": 250,
+            "चिकन थाळी": 200,
+            "व्हेज थाळी": 200
+        };
+
+        // --- Navigation Logic ---
+        const navButtons = document.querySelectorAll('.nav-button');
+        const pages = document.querySelectorAll('.page');
+
+        navButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const targetPageId = button.dataset.page + '-page';
+
+                // Deactivate all nav buttons and hide all pages
+                navButtons.forEach(btn => btn.classList.remove('active'));
+                pages.forEach(page => page.classList.add('hidden'));
+
+                // Activate clicked button and show target page
+                button.classList.add('active');
+                document.getElementById(targetPageId).classList.remove('hidden');
+
+                // Update analytics/expenses when their pages are shown
+                if (targetPageId === 'analytics-page') {
+                    renderAnalytics();
+                } else if (targetPageId === 'expenses-page') {
+                    renderExpenseSummary();
+                    renderRecentExpenses();
+                }
+            });
+        });
+
+        // --- Billing Page Logic ---
+        const menuBoxes = document.querySelectorAll('.menu-box');
+        const selectedItemsList = document.getElementById('selected-items-list');
+        const totalAmountDisplay = document.getElementById('total-amount');
+        const noItemsMessage = document.getElementById('no-items-message');
+        const paymentOptions = document.querySelectorAll('.payment-option');
+        const submitOrderBtn = document.getElementById('submit-order-btn');
+
+        menuBoxes.forEach(box => {
+            box.addEventListener('click', () => {
+                const itemName = box.dataset.item;
+                const itemPrice = parseFloat(box.dataset.price);
+
+                selectedItems[itemName] = (selectedItems[itemName] || 0) + 1;
+                totalAmount += itemPrice;
+
+                updateBillingUI();
+            });
+        });
+
+        paymentOptions.forEach(option => {
+            option.addEventListener('click', () => {
+                paymentOptions.forEach(opt => opt.classList.remove('selected'));
+                option.classList.add('selected');
+                paymentMethod = option.dataset.method;
+            });
+        });
+
+        submitOrderBtn.addEventListener('click', () => {
+            if (Object.keys(selectedItems).length === 0) {
+                showMessage('billing-message', 'कृपया ऑर्डर देण्यासाठी वस्तू निवडा.', 'error');
+                return;
+            }
+
+            const orders = getFromLocalStorage('orders');
+            const newOrder = {
+                id: `ORD_${Date.now()}`,
+                date: new Date().toISOString(),
+                items: Object.keys(selectedItems).map(name => ({
+                    name: name,
+                    quantity: selectedItems[name],
+                    price: menuItemsData[name],
+                    total: selectedItems[name] * menuItemsData[name]
+                })),
+                totalAmount: totalAmount,
+                paymentMethod: paymentMethod
+            };
+
+            orders.push(newOrder);
+            saveToLocalStorage('orders', orders);
+
+            // Reset billing page
+            selectedItems = {};
+            totalAmount = 0;
+            paymentMethod = 'Cash';
+            document.getElementById('cash-option').classList.add('selected');
+            document.getElementById('upi-option').classList.remove('selected');
+            updateBillingUI(); // This call will now also reset the product counts
+            showMessage('billing-message', 'ऑर्डर यशस्वीरित्या सबमिट केली!', 'success');
+        });
+
+        function updateBillingUI() {
+            selectedItemsList.innerHTML = ''; // Clear previous list
+            if (Object.keys(selectedItems).length === 0) {
+                noItemsMessage.classList.remove('hidden');
+                // Explicitly reset all menu item quantities when no items are selected
+                for (const item in menuItemsData) {
+                    const qtySpan = document.getElementById(`qty-${item}`);
+                    if (qtySpan) {
+                        qtySpan.textContent = '0';
+                    }
+                }
+            } else {
+                noItemsMessage.classList.add('hidden');
+                for (const item in selectedItems) {
+                    const qty = selectedItems[item];
+                    const price = menuItemsData[item];
+                    const itemTotal = qty * price;
+
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = 'order-item';
+                    itemDiv.innerHTML = `
+                        <span>${item} x ${qty}</span>
+                        <span>₹${itemTotal}</span>
+                    `;
+                    selectedItemsList.appendChild(itemDiv);
+
+                    // Update quantity display on menu boxes for selected items
+                    const qtySpan = document.getElementById(`qty-${item}`);
+                    if (qtySpan) {
+                        qtySpan.textContent = qty;
+                    }
+                }
+            }
+            totalAmountDisplay.textContent = `₹${totalAmount}`;
+        }
+
+        // --- Analytics Page Logic ---
+        function renderAnalytics() {
+            const orders = getFromLocalStorage('orders');
+            const expenses = getFromLocalStorage('expenses');
+            const now = new Date();
+
+            // Helper to check if a date falls within a period
+            const isSameDay = (d1, d2) => d1.toDateString() === d2.toDateString();
+            const isSameWeek = (d1, d2) => {
+                const startOfWeek1 = new Date(d1);
+                startOfWeek1.setDate(d1.getDate() - d1.getDay()); // Sunday as start of week
+                const startOfWeek2 = new Date(d2);
+                startOfWeek2.setDate(d2.getDate() - d2.getDay());
+                return isSameDay(startOfWeek1, startOfWeek2);
+            };
+            const isSameMonth = (d1, d2) => d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth();
+
+            // Calculate sales and expenses for periods
+            let dailySales = 0, dailyExpenses = 0;
+            let weeklySales = 0, weeklyExpenses = 0;
+            let monthlySales = 0, monthlyExpenses = 0;
+
+            orders.forEach(order => {
+                const orderDate = new Date(order.date);
+                if (isSameDay(orderDate, now)) {
+                    dailySales += order.totalAmount;
+                }
+                if (isSameWeek(orderDate, now)) {
+                    weeklySales += order.totalAmount;
+                }
+                if (isSameMonth(orderDate, now)) {
+                    monthlySales += order.totalAmount;
+                }
+            });
+
+            expenses.forEach(expense => {
+                const expenseDate = new Date(expense.date);
+                if (isSameDay(expenseDate, now)) {
+                    dailyExpenses += expense.amount;
+                }
+                if (isSameWeek(expenseDate, now)) {
+                    weeklyExpenses += expense.amount;
+                }
+                if (isSameMonth(expenseDate, now)) {
+                    monthlyExpenses += expense.amount;
+                }
+            });
+
+            // Update UI
+            document.getElementById('daily-sales').textContent = `₹${dailySales}`;
+            document.getElementById('daily-expenses').textContent = `₹${dailyExpenses}`;
+            document.getElementById('daily-profit').textContent = `₹${dailySales - dailyExpenses}`;
+
+            document.getElementById('weekly-sales').textContent = `₹${weeklySales}`;
+            document.getElementById('weekly-expenses').textContent = `₹${weeklyExpenses}`;
+            document.getElementById('weekly-profit').textContent = `₹${weeklySales - weeklyExpenses}`;
+
+            document.getElementById('monthly-sales').textContent = `₹${monthlySales}`;
+            document.getElementById('monthly-expenses').textContent = `₹${monthlyExpenses}`;
+            document.getElementById('monthly-profit').textContent = `₹${monthlySales - monthlyExpenses}`;
+        }
+
+        // --- Expense Page Logic ---
+        const expenseTitleInput = document.getElementById('expense-title');
+        const expenseVendorInput = document.getElementById('expense-vendor');
+        const expenseAmountInput = document.getElementById('expense-amount');
+        const addExpenseBtn = document.getElementById('add-expense-btn');
+        const recentExpensesList = document.getElementById('recent-expenses-list');
+        const noExpensesMessage = document.getElementById('no-expenses-message');
+
+        addExpenseBtn.addEventListener('click', () => {
+            const title = expenseTitleInput.value.trim();
+            const vendor = expenseVendorInput.value.trim();
+            const amount = parseFloat(expenseAmountInput.value);
+
+            if (!title || !vendor || isNaN(amount) || amount <= 0) {
+                showMessage('expense-message', 'कृपया सर्व माहिती योग्यरित्या भरा.', 'error');
+                return;
+            }
+
+            const expenses = getFromLocalStorage('expenses');
+            const newExpense = {
+                id: `EXP_${Date.now()}`,
+                date: new Date().toISOString(),
+                title: title,
+                vendor: vendor,
+                amount: amount
+            };
+
+            expenses.push(newExpense);
+            saveToLocalStorage('expenses', expenses);
+
+            // Clear form
+            expenseTitleInput.value = '';
+            expenseVendorInput.value = '';
+            expenseAmountInput.value = '';
+
+            showMessage('expense-message', 'खर्च यशस्वीरित्या जोडला गेला!', 'success');
+            renderExpenseSummary();
+            renderRecentExpenses();
+        });
+
+        function renderExpenseSummary() {
+            const expenses = getFromLocalStorage('expenses');
+            const now = new Date();
+
+            let dailyTotal = 0;
+            let weeklyTotal = 0;
+            let monthlyTotal = 0;
+
+            const isSameDay = (d1, d2) => d1.toDateString() === d2.toDateString();
+            const isSameWeek = (d1, d2) => {
+                const startOfWeek1 = new Date(d1);
+                startOfWeek1.setDate(d1.getDate() - d1.getDay());
+                const startOfWeek2 = new Date(d2);
+                startOfWeek2.setDate(d2.getDate() - d2.getDay());
+                return isSameDay(startOfWeek1, startOfWeek2);
+            };
+            const isSameMonth = (d1, d2) => d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth();
+
+            expenses.forEach(expense => {
+                const expenseDate = new Date(expense.date);
+                if (isSameDay(expenseDate, now)) {
+                    dailyTotal += expense.amount;
+                }
+                if (isSameWeek(expenseDate, now)) {
+                    weeklyTotal += expense.amount;
+                }
+                if (isSameMonth(expenseDate, now)) {
+                    monthlyTotal += expense.amount;
+                }
+            });
+
+            document.getElementById('expense-daily-total').textContent = `₹${dailyTotal}`;
+            document.getElementById('expense-weekly-total').textContent = `₹${weeklyTotal}`;
+            document.getElementById('expense-monthly-total').textContent = `₹${monthlyTotal}`;
+        }
+
+        function renderRecentExpenses() {
+            const expenses = getFromLocalStorage('expenses');
+            recentExpensesList.innerHTML = ''; // Clear previous list
+
+            if (expenses.length === 0) {
+                noExpensesMessage.classList.remove('hidden');
+            } else {
+                noExpensesMessage.classList.add('hidden');
+                // Sort by date descending and show last 5 expenses
+                const sortedExpenses = expenses.sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+
+                sortedExpenses.forEach(expense => {
+                    const listItem = document.createElement('li');
+                    listItem.className = 'expense-list-item';
+                    const expenseDate = new Date(expense.date);
+                    const formattedDate = expenseDate.toLocaleDateString('mr-IN', {
+                        year: 'numeric', month: 'short', day: 'numeric'
+                    });
+                    const formattedTime = expenseDate.toLocaleTimeString('mr-IN', {
+                        hour: '2-digit', minute: '2-digit'
+                    });
+
+                    listItem.innerHTML = `
+                        <strong>${expense.title}</strong>
+                        <span>विक्रेता: ${expense.vendor}</span>
+                        <span>दिनांक: ${formattedDate} ${formattedTime}</span>
+                        <span class="amount">₹${expense.amount}</span>
+                    `;
+                    recentExpensesList.appendChild(listItem);
+                });
+            }
+        }
+
+        // --- Initial Load ---
+        document.addEventListener('DOMContentLoaded', () => {
+            updateBillingUI(); // Initialize billing page display
+            renderAnalytics(); // Render analytics on initial load (even if hidden)
+            renderExpenseSummary(); // Render expense summary on initial load
+            renderRecentExpenses(); // Render recent expenses on initial load
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# Node modules
+node_modules/
+
+# macOS system files
+.DS_Store
+
+# Environment files
+.env
+.env.local
+
+# Log files
+*.log
+npm-debug.log*
+
+# Expo specific
+.expo/
+.expo-shared/
+
+# Build artifacts
+dist/
+build/
+web-build/
+*.apk
+*.aab
+*.ipa
+
+# Metro cache
+.cache/
+__generated__/
+
+# iOS & Android native build folders (if using EAS with prebuild)
+ios/
+android/
+
+# IDE/editor folders
+.vscode/
+.idea/
+
+# OS metadata
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Expo preview QR codes
+*.qr.png
+

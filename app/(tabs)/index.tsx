@@ -1,368 +1,583 @@
-// File: app/(tabs)/index.tsx
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
-import { Colors, ThemeColors } from '@/constants/Colors';
-import { useAsyncStorage } from '@/hooks/useAsyncStorage';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-const MENU_ITEMS = [
-  { name: 'मटण थाळी', price: 250, color: ThemeColors.muttonThali },
-  { name: 'चिकन थाळी', price: 200, color: ThemeColors.chickenThali },
-  { name: 'व्हेज थाळी', price: 200, color: ThemeColors.vegThali },
-];
+import { Colors } from '@/constants/Colors';
+import { useAppContext } from '@/contexts/AppContext';
+import { useColorScheme } from '@/hooks/useColorScheme';
+import { Project } from '@/types/index';
 
-export default function BillingScreen() {
+export default function ProjectsScreen() {
   const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
-  const { getItem, setItem } = useAsyncStorage();
-  const [selectedItems, setSelectedItems] = useState<{ [key: string]: number }>({});
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'UPI'>('Cash');
-  const [message, setMessage] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const router = useRouter();
+  const { projects, addProject, updateProject, deleteProject, getProjectAnalytics, isLoading } = useAppContext();
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [newProject, setNewProject] = useState({
+    name: '',
+    clientName: '',
+    cost: '',
+  });
+  const [editProject, setEditProject] = useState({
+    name: '',
+    clientName: '',
+    cost: '',
+  });
 
-  const totalAmount = Object.entries(selectedItems).reduce(
-    (sum, [name, qty]) => {
-      const item = MENU_ITEMS.find(i => i.name === name);
-      return sum + (item ? item.price * qty : 0);
-    },
-    0
-  );
+  const onRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    // Simulate refresh - in real app, you might reload data
+    setTimeout(() => setRefreshing(false), 1000);
+  }, []);
 
-  const handleSelectItem = (name: string) => {
-    setSelectedItems(prev => ({ ...prev, [name]: (prev[name] || 0) + 1 }));
-  };
-
-  const handlePaymentSelect = (method: 'Cash' | 'UPI') => {
-    setPaymentMethod(method);
-  };
-
-  const handleSubmitOrder = async () => {
-    if (Object.keys(selectedItems).length === 0) {
-      Alert.alert('ऑर्डर रिक्त', 'कृपया ऑर्डर देण्यासाठी वस्तू निवडा.');
+  const handleAddProject = () => {
+    if (!newProject.name.trim() || !newProject.clientName.trim() || !newProject.cost) {
+      Alert.alert('Error', 'Please fill in all fields');
       return;
     }
-    
-    setSubmitting(true);
-    setMessage(null);
-    
-    try {
-      const order = {
-        id: `ORD_${Date.now()}`,
-        date: new Date().toISOString(),
-        items: Object.entries(selectedItems).map(([name, quantity]) => {
-          const item = MENU_ITEMS.find(i => i.name === name);
-          return {
-            name,
-            quantity,
-            price: item?.price || 0,
-            total: (item?.price || 0) * quantity,
-          };
-        }),
-        totalAmount,
-        paymentMethod,
-      };
-      
-      const orders = (await getItem<any[]>('orders')) || [];
-      orders.push(order);
-      await setItem('orders', orders);
-      
-      // Reset form
-      setSelectedItems({});
-      setPaymentMethod('Cash');
-      setMessage(`✅ ऑर्डर #${order.id.slice(-6)} यशस्वीरित्या सबमिट केली!`);
-      
-      // Auto-hide success message after 3 seconds
-      setTimeout(() => setMessage(null), 3000);
-      
-    } catch (error) {
-      console.error('Order submission error:', error);
-      Alert.alert('त्रुटी', 'ऑर्डर सबमिट करण्यात समस्या आली. कृपया पुन्हा प्रयत्न करा.');
-    } finally {
-      setSubmitting(false);
+
+    const cost = parseFloat(newProject.cost);
+    if (isNaN(cost) || cost <= 0) {
+      Alert.alert('Error', 'Please enter a valid cost');
+      return;
     }
+
+    addProject({
+      name: newProject.name.trim(),
+      clientName: newProject.clientName.trim(),
+      cost,
+    });
+
+    setNewProject({ name: '', clientName: '', cost: '' });
+    setShowAddForm(false);
   };
 
-  const handleReset = () => {
-    setSelectedItems({});
+  const handleDeleteProject = (project: Project) => {
+    Alert.alert(
+      'Delete Project',
+      `Are you sure you want to delete "${project.name}"? This will also delete all associated expenses.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => deleteProject(project.id) },
+      ]
+    );
   };
+
+  const handleEditProject = (project: Project) => {
+    setEditingProject(project);
+    setEditProject({
+      name: project.name,
+      clientName: project.clientName,
+      cost: project.cost.toString(),
+    });
+    setShowEditForm(true);
+  };
+
+  const handleUpdateProject = () => {
+    if (!editingProject || !editProject.name.trim() || !editProject.clientName.trim() || !editProject.cost) {
+      Alert.alert('Error', 'Please fill in all fields');
+      return;
+    }
+
+    const cost = parseFloat(editProject.cost);
+    if (isNaN(cost) || cost <= 0) {
+      Alert.alert('Error', 'Please enter a valid cost');
+      return;
+    }
+
+    updateProject(editingProject.id, {
+      name: editProject.name.trim(),
+      clientName: editProject.clientName.trim(),
+      cost,
+    });
+
+    setEditingProject(null);
+    setEditProject({ name: '', clientName: '', cost: '' });
+    setShowEditForm(false);
+  };
+
+  const renderProjectCard = (project: Project) => {
+    const analytics = getProjectAnalytics(project.id);
+    const progressPercentage = project.cost > 0 ? (analytics.totalExpenses / project.cost) * 100 : 0;
+
+    return (
+      <TouchableOpacity
+        key={project.id}
+        style={[styles.projectCard, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}
+        onPress={() => router.push(`/project/${project.id}`)}
+        activeOpacity={0.85}
+      >
+        <View style={styles.projectHeader}>
+          <View style={styles.projectInfo}>
+            <Text style={[styles.projectName, { color: Colors[colorScheme ?? 'light'].text }]}>
+              {project.name}
+            </Text>
+            <Text style={[styles.clientName, { color: Colors[colorScheme ?? 'light'].icon }]}>
+              {project.clientName}
+            </Text>
+          </View>
+          <View style={styles.actionButtons}>
+            <TouchableOpacity
+              onPress={(e) => { e.stopPropagation(); handleEditProject(project); }}
+              style={styles.editButton}
+            >
+              <Ionicons name="pencil-outline" size={18} color="#4CAF50" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={(e) => { e.stopPropagation(); handleDeleteProject(project); }}
+              style={styles.deleteButton}
+            >
+              <Ionicons name="trash-outline" size={18} color="#ff4444" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.projectStats}>
+          <View style={styles.statItem}>
+            <Text style={[styles.statLabel, { color: Colors[colorScheme ?? 'light'].icon }]}>Budget</Text>
+            <Text style={[styles.statValue, { color: Colors[colorScheme ?? 'light'].tint }]}>
+              ₹{project.cost.toLocaleString()}
+            </Text>
+          </View>
+          <View style={styles.statItem}>
+            <Text style={[styles.statLabel, { color: Colors[colorScheme ?? 'light'].icon }]}>Spent</Text>
+            <Text style={[styles.statValue, { color: '#ff9800' }]}>
+              ₹{analytics.totalExpenses.toLocaleString()}
+            </Text>
+          </View>
+          <View style={styles.statItem}>
+            <Text style={[styles.statLabel, { color: Colors[colorScheme ?? 'light'].icon }]}>Remaining</Text>
+            <Text style={[
+              styles.statValue,
+              { color: analytics.remainingBalance >= 0 ? '#4CAF50' : '#f44336' }
+            ]}>
+              ₹{analytics.remainingBalance.toLocaleString()}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.progressContainer}>
+          <View style={styles.progressBar}>
+            <View 
+              style={[
+                styles.progressFill, 
+                { 
+                  width: `${Math.min(progressPercentage, 100)}%`,
+                  backgroundColor: progressPercentage > 100 ? '#f44336' : Colors[colorScheme ?? 'light'].tint
+                }
+              ]} 
+            />
+          </View>
+          <Text style={[styles.progressText, { color: Colors[colorScheme ?? 'light'].icon }]}>
+            {progressPercentage.toFixed(1)}% used
+          </Text>
+        </View>
+
+        <View style={styles.expenseCount}>
+          <Ionicons name="receipt-outline" size={16} color={Colors[colorScheme ?? 'light'].icon} />
+          <Text style={[styles.expenseCountText, { color: Colors[colorScheme ?? 'light'].icon }]}>
+            {analytics.expenseCount} expenses
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+        <View style={styles.loadingContainer}>
+          <Text style={[styles.loadingText, { color: Colors[colorScheme ?? 'light'].text }]}>
+            Loading projects...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <ThemedText type="title" style={styles.screenTitle}>नवीन ऑर्डर</ThemedText>
-      <ThemedView style={styles.menuGrid}>
-        {MENU_ITEMS.map(item => (
-          <TouchableOpacity
-            key={item.name}
-            style={[styles.menuBox, { backgroundColor: item.color }]}
-            onPress={() => handleSelectItem(item.name)}
-            activeOpacity={0.8}
-          >
-            <ThemedText type="subtitle" style={styles.menuTitle}>{item.name}</ThemedText>
-            <ThemedText style={styles.menuPrice}>₹{item.price}</ThemedText>
-            <View style={styles.quantityBubble}>
-              <ThemedText style={styles.quantityText}>{selectedItems[item.name] || 0}</ThemedText>
-            </View>
-          </TouchableOpacity>
-        ))}
-      </ThemedView>
-      <TouchableOpacity style={styles.resetButton} onPress={handleReset}>
-        <ThemedText style={styles.resetButtonText}>🔄 रिसेट</ThemedText>
-      </TouchableOpacity>
-      <ThemedView style={styles.summaryCard}>
-        <ThemedText type="subtitle">ऑर्डर सारांश</ThemedText>
-        {Object.keys(selectedItems).length === 0 ? (
-          <ThemedText style={styles.noItemsText}>कृपया वस्तू निवडा.</ThemedText>
-        ) : (
-          Object.entries(selectedItems).map(([name, qty]) => {
-            const item = MENU_ITEMS.find(i => i.name === name);
-            return (
-              <View key={name} style={styles.orderItem}>
-                <ThemedText>{name} x {qty}</ThemedText>
-                <ThemedText>₹{(item?.price || 0) * qty}</ThemedText>
-              </View>
-            );
-          })
-        )}
-        <View style={styles.totalRow}>
-          <ThemedText style={styles.totalLabel}>एकूण रक्कम:</ThemedText>
-          <ThemedText style={styles.totalAmount}>₹{totalAmount}</ThemedText>
+    <SafeAreaView style={[styles.container, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+      {/* Header */}
+      <View style={[styles.header, { backgroundColor: Colors[colorScheme ?? 'light'].tint }]}>
+        <View style={styles.headerContent}>
+          <Text style={styles.headerTitle}>Projects</Text>
+          <Text style={styles.headerSubtitle}>
+            {projects.length} project{projects.length !== 1 ? 's' : ''}
+          </Text>
         </View>
-        <View style={styles.paymentOptions}>
-          <TouchableOpacity
-            style={[
-              styles.paymentButton,
-              { backgroundColor: paymentMethod === 'Cash' ? ThemeColors.cash : colors.border }
-            ]}
-            onPress={() => handlePaymentSelect('Cash')}
-          >
-            <ThemedText style={[
-              styles.paymentButtonText,
-              { color: paymentMethod === 'Cash' ? 'white' : colors.text }
-            ]}>
-              💵 रोख
-            </ThemedText>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.paymentButton,
-              { backgroundColor: paymentMethod === 'UPI' ? ThemeColors.upi : colors.border }
-            ]}
-            onPress={() => handlePaymentSelect('UPI')}
-          >
-            <ThemedText style={[
-              styles.paymentButtonText,
-              { color: paymentMethod === 'UPI' ? 'white' : colors.text }
-            ]}>
-              📱 युपीआय
-            </ThemedText>
-          </TouchableOpacity>
-        </View>
-        <TouchableOpacity
-          style={[
-            styles.submitButton,
-            { 
-              backgroundColor: submitting ? colors.border : colors.primary,
-              opacity: submitting ? 0.6 : 1 
-            }
-          ]}
-          onPress={handleSubmitOrder}
-          disabled={submitting}
+        <TouchableOpacity 
+          style={styles.addButton} 
+          onPress={() => setShowAddForm(true)}
         >
-          <ThemedText style={styles.submitButtonText}>
-            {submitting ? '⏳ सबमिट करत आहे...' : '✅ ऑर्डर सबमिट करा'}
-          </ThemedText>
+          <Ionicons name="add" size={24} color="white" />
         </TouchableOpacity>
-        {message && (
-          <View style={[styles.messageContainer, { backgroundColor: colors.success + '20' }]}>
-            <ThemedText style={[styles.message, { color: colors.success }]}>
-              {message}
-            </ThemedText>
+      </View>
+
+      {/* Projects List */}
+      <ScrollView 
+        style={styles.scrollView}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
+        {projects.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="build-outline" size={64} color={Colors[colorScheme ?? 'light'].icon} />
+            <Text style={[styles.emptyTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+              No Projects Yet
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: Colors[colorScheme ?? 'light'].icon }]}>
+              Tap the + button to add your first project
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.projectsList}>
+            {projects.map(renderProjectCard)}
           </View>
         )}
-      </ThemedView>
-    </ScrollView>
+      </ScrollView>
+
+      {/* Add Project Modal */}
+      {showAddForm && (
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modal, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+            <Text style={[styles.modalTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+              Add New Project
+            </Text>
+            
+            <TextInput
+              style={[styles.input, { 
+                borderColor: Colors[colorScheme ?? 'light'].icon,
+                color: Colors[colorScheme ?? 'light'].text,
+                backgroundColor: Colors[colorScheme ?? 'light'].background
+              }]}
+              placeholder="Project name"
+              placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+              value={newProject.name}
+              onChangeText={(text) => setNewProject({ ...newProject, name: text })}
+            />
+            
+            <TextInput
+              style={[styles.input, { 
+                borderColor: Colors[colorScheme ?? 'light'].icon,
+                color: Colors[colorScheme ?? 'light'].text,
+                backgroundColor: Colors[colorScheme ?? 'light'].background
+              }]}
+              placeholder="Client name"
+              placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+              value={newProject.clientName}
+              onChangeText={(text) => setNewProject({ ...newProject, clientName: text })}
+            />
+            
+            <TextInput
+              style={[styles.input, { 
+                borderColor: Colors[colorScheme ?? 'light'].icon,
+                color: Colors[colorScheme ?? 'light'].text,
+                backgroundColor: Colors[colorScheme ?? 'light'].background
+              }]}
+              placeholder="Project cost"
+              placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+              value={newProject.cost}
+              onChangeText={(text) => setNewProject({ ...newProject, cost: text })}
+              keyboardType="numeric"
+            />
+            
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.cancelButton]} 
+                onPress={() => setShowAddForm(false)}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.addModalButton]} 
+                onPress={handleAddProject}
+              >
+                <Text style={styles.addModalButtonText}>Add Project</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Edit Project Modal */}
+      {showEditForm && editingProject && (
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modal, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+            <Text style={[styles.modalTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+              Edit Project
+            </Text>
+            
+            <TextInput
+              style={[styles.input, { 
+                borderColor: Colors[colorScheme ?? 'light'].icon,
+                color: Colors[colorScheme ?? 'light'].text,
+                backgroundColor: Colors[colorScheme ?? 'light'].background
+              }]}
+              placeholder="Project name"
+              placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+              value={editProject.name}
+              onChangeText={(text) => setEditProject({ ...editProject, name: text })}
+            />
+            
+            <TextInput
+              style={[styles.input, { 
+                borderColor: Colors[colorScheme ?? 'light'].icon,
+                color: Colors[colorScheme ?? 'light'].text,
+                backgroundColor: Colors[colorScheme ?? 'light'].background
+              }]}
+              placeholder="Client name"
+              placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+              value={editProject.clientName}
+              onChangeText={(text) => setEditProject({ ...editProject, clientName: text })}
+            />
+            
+            <TextInput
+              style={[styles.input, { 
+                borderColor: Colors[colorScheme ?? 'light'].icon,
+                color: Colors[colorScheme ?? 'light'].text,
+                backgroundColor: Colors[colorScheme ?? 'light'].background
+              }]}
+              placeholder="Project cost"
+              placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+              value={editProject.cost}
+              onChangeText={(text) => setEditProject({ ...editProject, cost: text })}
+              keyboardType="numeric"
+            />
+            
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.cancelButton]} 
+                onPress={() => setShowEditForm(false)}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.addModalButton]} 
+                onPress={handleUpdateProject}
+              >
+                <Text style={styles.addModalButtonText}>Update Project</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    alignItems: 'stretch',
-    backgroundColor: '#FAFAFA',
+    flex: 1,
   },
-  screenTitle: {
-    fontWeight: 'bold',
-    fontSize: 24,
-    marginBottom: 20,
-    color: '#FF5722',
-    textAlign: 'center',
-  },
-  menuGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-    backgroundColor: 'transparent',
-  },
-  menuBox: {
-    width: '48%',
-    marginBottom: 16,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
+  loadingContainer: {
+    flex: 1,
     justifyContent: 'center',
-    minHeight: 140,
-    position: 'relative',
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
     elevation: 4,
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
   },
-  menuTitle: {
+  headerContent: {
+    flex: 1,
+  },
+  headerTitle: {
+    color: 'white',
+    fontSize: 24,
     fontWeight: 'bold',
-    fontSize: 16,
-    color: '#fff',
-    textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 2,
   },
-  menuPrice: {
+  headerSubtitle: {
+    color: 'white',
+    fontSize: 14,
+    opacity: 0.9,
+  },
+  addButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    marginTop: 100,
+  },
+  emptyTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#fff',
+    marginTop: 16,
     marginBottom: 8,
   },
-  quantityBubble: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    backgroundColor: '#FFC107',
-    borderRadius: 20,
-    minWidth: 32,
-    height: 32,
+  emptySubtitle: {
+    fontSize: 16,
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  projectsList: {
+    padding: 20,
+  },
+  projectCard: {
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+  },
+  projectHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  projectInfo: {
+    flex: 1,
+  },
+  projectName: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  clientName: {
+    fontSize: 14,
+  },
+  actionButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  editButton: {
+    padding: 6,
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  projectStats: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  statItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  statLabel: {
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  statValue: {
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  progressContainer: {
+    marginBottom: 12,
+  },
+  progressBar: {
+    height: 6,
+    backgroundColor: '#e0e0e0',
+    borderRadius: 3,
+    marginBottom: 8,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  progressText: {
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  expenseCount: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
-    elevation: 2,
   },
-  quantityText: {
-    color: '#333',
-    fontWeight: 'bold',
-    fontSize: 14,
+  expenseCountText: {
+    fontSize: 12,
+    marginLeft: 4,
   },
-  resetButton: {
-    backgroundColor: '#E0E0E0',
-    borderRadius: 12,
-    paddingVertical: 12,
+  modalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    zIndex: 1000,
   },
-  resetButtonText: {
-    color: '#FF5722',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  summaryCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
+  modal: {
+    width: '85%',
     padding: 20,
-    marginTop: 8,
+    borderRadius: 12,
+    elevation: 5,
     shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
   },
-  orderItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginVertical: 6,
-    paddingVertical: 4,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 16,
-    marginBottom: 16,
-    paddingTop: 16,
-    borderTopWidth: 2,
-    borderTopColor: '#E0E0E0',
-  },
-  totalLabel: {
+  modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
-  },
-  totalAmount: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#FF5722',
-    textAlign: 'right',
-  },
-  paymentOptions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     marginBottom: 20,
-    gap: 12,
+    textAlign: 'center',
   },
-  paymentButton: {
-    flex: 1,
-    paddingVertical: 16,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 1,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  paymentButtonText: {
-    fontWeight: 'bold',
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 15,
     fontSize: 16,
   },
-  submitButton: {
-    paddingVertical: 18,
-    borderRadius: 12,
-    alignItems: 'center',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
+  modalButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
-  submitButtonText: {
-    color: 'white',
-    fontWeight: 'bold',
-    fontSize: 18,
-  },
-  messageContainer: {
-    marginTop: 16,
+  modalButton: {
+    flex: 1,
     padding: 12,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#4CAF50',
+    alignItems: 'center',
+    marginHorizontal: 5,
   },
-  message: {
-    textAlign: 'center',
-    fontWeight: 'bold',
-    fontSize: 14,
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
   },
-  noItemsText: {
-    color: '#888',
-    textAlign: 'center',
-    marginVertical: 12,
-    fontStyle: 'italic',
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: '500',
+  },
+  addModalButton: {
+    backgroundColor: '#0a7ea4',
+  },
+  addModalButtonText: {
+    color: 'white',
+    fontWeight: '500',
   },
 });

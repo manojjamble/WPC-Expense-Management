@@ -1,693 +1,853 @@
-// File: app/(tabs)/expenses.tsx
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
-import { Colors, ThemeColors } from '@/constants/Colors';
-import { useAsyncStorage } from '@/hooks/useAsyncStorage';
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import React, { useState } from 'react';
+import { Alert, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Colors } from '@/constants/Colors';
+import { useAppContext } from '@/contexts/AppContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
-import { useFocusEffect } from '@react-navigation/native';
-import React, { useCallback, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Expense, ExpenseCategory } from '@/types/index';
 
-interface Expense {
-  id: string;
-  date: string;
-  title: string;
-  vendor: string;
-  amount: number;
-}
-
-interface Vendor {
-  id: string;
-  name: string;
-  createdDate: string;
-}
-
-interface ExpenseSummary {
-  daily: number;
-  weekly: number;
-  monthly: number;
-}
-
-function isSameDay(d1: Date, d2: Date) {
-  return d1.toDateString() === d2.toDateString();
-}
-
-function isSameWeek(d1: Date, d2: Date) {
-  const startOfWeek1 = new Date(d1);
-  startOfWeek1.setDate(d1.getDate() - d1.getDay());
-  const startOfWeek2 = new Date(d2);
-  startOfWeek2.setDate(d2.getDate() - d2.getDay());
-  return isSameDay(startOfWeek1, startOfWeek2);
-}
-
-function isSameMonth(d1: Date, d2: Date) {
-  return d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth();
-}
+const EXPENSE_CATEGORIES: { key: ExpenseCategory; label: string; icon: string; color: string }[] = [
+  { key: 'materials', label: 'Materials', icon: 'construct', color: '#2196F3' },
+  { key: 'labor', label: 'Labor', icon: 'people', color: '#FF9800' },
+  { key: 'equipment', label: 'Equipment', icon: 'build', color: '#9C27B0' },
+  { key: 'permits', label: 'Permits', icon: 'document-text', color: '#4CAF50' },
+  { key: 'commission', label: 'Commission', icon: 'flash', color: '#FF5722' },
+  { key: 'gst', label: 'GST', icon: 'shield-checkmark', color: '#607D8B' },
+  { key: 'transportation', label: 'Transportation', icon: 'car', color: '#795548' },
+  { key: 'travel', label: 'Travel', icon: 'airplane', color: '#3F51B5' },
+  { key: 'miscellaneous', label: 'Miscellaneous', icon: 'ellipsis-horizontal', color: '#9E9E9E' },
+];
 
 export default function ExpensesScreen() {
   const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
-  const { getItem, setItem } = useAsyncStorage();
-  
-  // Form states
-  const [title, setTitle] = useState('');
-  const [selectedVendor, setSelectedVendor] = useState<string>('');
-  const [newVendorName, setNewVendorName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [isAddingVendor, setIsAddingVendor] = useState(false);
-  const [showVendorDropdown, setShowVendorDropdown] = useState(false);
-  
-  // Data states
-  const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [summary, setSummary] = useState<ExpenseSummary>({ daily: 0, weekly: 0, monthly: 0 });
-  const [recent, setRecent] = useState<Expense[]>([]);
-  
-  // UI states
-  const [message, setMessage] = useState<string | null>(null);
+  const { projects, expenses, addExpense, updateExpense, deleteExpense, isLoading } = useAppContext();
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedProject, setSelectedProject] = useState<string>('');
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [datePickerMode, setDatePickerMode] = useState<'add' | 'edit'>('add');
+  const [newExpense, setNewExpense] = useState({
+    title: '',
+    vendor: '',
+    category: 'materials' as ExpenseCategory,
+    amount: '',
+    date: new Date().toISOString().split('T')[0],
+    notes: '',
+  });
+  const [editExpense, setEditExpense] = useState({
+    title: '',
+    vendor: '',
+    category: 'materials' as ExpenseCategory,
+    amount: '',
+    date: new Date().toISOString().split('T')[0],
+    notes: '',
+  });
 
-  const loadVendors = useCallback(async () => {
-    try {
-      const vendorData = (await getItem<Vendor[]>('vendors')) || [];
-      setVendors(vendorData);
-    } catch (error) {
-      console.error('Error loading vendors:', error);
-    }
-  }, [getItem]);
-
-  const loadExpenses = useCallback(async () => {
-    try {
-      const expenseData = (await getItem<Expense[]>('expenses')) || [];
-      setExpenses(expenseData);
-      
-      const now = new Date();
-      let daily = 0, weekly = 0, monthly = 0;
-      
-      expenseData.forEach(exp => {
-        const expDate = new Date(exp.date);
-        if (isSameDay(expDate, now)) daily += exp.amount;
-        if (isSameWeek(expDate, now)) weekly += exp.amount;
-        if (isSameMonth(expDate, now)) monthly += exp.amount;
-      });
-      
-      setSummary({ daily, weekly, monthly });
-      setRecent(expenseData
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-        .slice(0, 5)
-      );
-    } catch (error) {
-      console.error('Error loading expenses:', error);
-    }
-  }, [getItem]);
-
-  const onRefresh = useCallback(async () => {
+  const onRefresh = React.useCallback(() => {
     setRefreshing(true);
-    await Promise.all([loadVendors(), loadExpenses()]);
-    setRefreshing(false);
-  }, [loadVendors, loadExpenses]);
+    setTimeout(() => setRefreshing(false), 1000);
+  }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadVendors();
-      loadExpenses();
-    }, [loadVendors, loadExpenses])
-  );
+  const handleDateChange = (event: any, selectedDate?: Date) => {
+    const currentDate = selectedDate || new Date();
+    setShowDatePicker(Platform.OS === 'ios');
+    
+    const dateString = currentDate.toISOString().split('T')[0];
+    if (datePickerMode === 'add') {
+      setNewExpense({ ...newExpense, date: dateString });
+    } else {
+      setEditExpense({ ...editExpense, date: dateString });
+    }
+  };
 
-  const handleAddVendor = async () => {
-    if (!newVendorName.trim()) {
-      Alert.alert('त्रुटी', 'कृपया विक्रेत्याचे नाव टाका.');
+  const openDatePicker = (mode: 'add' | 'edit') => {
+    setDatePickerMode(mode);
+    setShowDatePicker(true);
+  };
+
+  const handleEditExpense = (expense: Expense) => {
+    setEditingExpense(expense);
+    setEditExpense({
+      title: expense.title,
+      vendor: expense.vendor,
+      category: expense.category,
+      amount: expense.amount.toString(),
+      date: expense.date,
+      notes: expense.notes || '',
+    });
+    setShowEditForm(true);
+  };
+
+  const handleUpdateExpense = () => {
+    if (!editingExpense || !editExpense.title.trim() || !editExpense.vendor.trim() || !editExpense.amount) {
+      Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
 
-    // Check if vendor already exists
-    const existingVendor = vendors.find(v => 
-      v.name.toLowerCase().trim() === newVendorName.toLowerCase().trim()
+    const amount = parseFloat(editExpense.amount);
+    if (isNaN(amount) || amount <= 0) {
+      Alert.alert('Error', 'Please enter a valid amount');
+      return;
+    }
+
+    updateExpense(editingExpense.id, {
+      title: editExpense.title.trim(),
+      vendor: editExpense.vendor.trim(),
+      category: editExpense.category,
+      amount,
+      date: editExpense.date,
+      notes: editExpense.notes.trim(),
+    });
+
+    setEditingExpense(null);
+    setEditExpense({
+      title: '',
+      vendor: '',
+      category: 'materials',
+      amount: '',
+      date: new Date().toISOString().split('T')[0],
+      notes: '',
+    });
+    setShowEditForm(false);
+  };
+
+  const handleAddExpense = () => {
+    if (!selectedProject || !newExpense.title.trim() || !newExpense.vendor.trim() || !newExpense.amount) {
+      Alert.alert('Error', 'Please fill in all required fields');
+      return;
+    }
+
+    const amount = parseFloat(newExpense.amount);
+    if (isNaN(amount) || amount <= 0) {
+      Alert.alert('Error', 'Please enter a valid amount');
+      return;
+    }
+
+    addExpense({
+      projectId: selectedProject,
+      title: newExpense.title.trim(),
+      vendor: newExpense.vendor.trim(),
+      category: newExpense.category,
+      amount,
+      date: newExpense.date,
+      notes: newExpense.notes.trim(),
+    });
+
+    setNewExpense({
+      title: '',
+      vendor: '',
+      category: 'materials',
+      amount: '',
+      date: new Date().toISOString().split('T')[0],
+      notes: '',
+    });
+    setSelectedProject('');
+    setShowAddForm(false);
+  };
+
+  const handleDeleteExpense = (expense: Expense) => {
+    Alert.alert(
+      'Delete Expense',
+      `Are you sure you want to delete "${expense.title}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => deleteExpense(expense.id) },
+      ]
     );
-    
-    if (existingVendor) {
-      Alert.alert('त्रुटी', 'हा विक्रेता आधीपासूनच अस्तित्वात आहे.');
-      return;
-    }
-
-    try {
-      const newVendor: Vendor = {
-        id: `VENDOR_${Date.now()}`,
-        name: newVendorName.trim(),
-        createdDate: new Date().toISOString(),
-      };
-
-      const updatedVendors = [...vendors, newVendor];
-      await setItem('vendors', updatedVendors);
-      setVendors(updatedVendors);
-      setSelectedVendor(newVendor.name);
-      setNewVendorName('');
-      setIsAddingVendor(false);
-      setMessage('✅ नवा विक्रेता यशस्वीरित्या जोडला गेला!');
-      
-      // Auto-hide message
-      setTimeout(() => setMessage(null), 2000);
-    } catch (error) {
-      console.error('Error adding vendor:', error);
-      Alert.alert('त्रुटी', 'विक्रेता जोडण्यात समस्या आली.');
-    }
   };
 
-  const handleAddExpense = async () => {
-    if (!title.trim()) {
-      Alert.alert('त्रुटी', 'कृपया खर्चाचे शीर्षक टाका.');
-      return;
-    }
-    
-    if (!selectedVendor.trim()) {
-      Alert.alert('त्रुटी', 'कृपया विक्रेता निवडा.');
-      return;
-    }
-    
-    if (isNaN(Number(amount)) || Number(amount) <= 0) {
-      Alert.alert('त्रुटी', 'कृपया योग्य रक्कम टाका.');
-      return;
-    }
-
-    try {
-      const newExpense: Expense = {
-        id: `EXP_${Date.now()}`,
-        date: new Date().toISOString(),
-        title: title.trim(),
-        vendor: selectedVendor.trim(),
-        amount: Number(amount),
-      };
-
-      const updatedExpenses = [...expenses, newExpense];
-      await setItem('expenses', updatedExpenses);
-      
-      // Auto-create vendor if it doesn't exist
-      const vendorExists = vendors.some(v => v.name === selectedVendor);
-      if (!vendorExists) {
-        const newVendor: Vendor = {
-          id: `VENDOR_${Date.now()}`,
-          name: selectedVendor.trim(),
-          createdDate: new Date().toISOString(),
-        };
-        const updatedVendors = [...vendors, newVendor];
-        await setItem('vendors', updatedVendors);
-        setVendors(updatedVendors);
-      }
-
-      // Reset form
-      setTitle('');
-      setSelectedVendor('');
-      setAmount('');
-      setMessage(`✅ खर्च #${newExpense.id.slice(-6)} यशस्वीरित्या जोडला गेला!`);
-      
-      // Reload data
-      await loadExpenses();
-      
-      // Auto-hide message
-      setTimeout(() => setMessage(null), 3000);
-    } catch (error) {
-      console.error('Error adding expense:', error);
-      Alert.alert('त्रुटी', 'खर्च जोडण्यात समस्या आली.');
-    }
+  const getProjectName = (projectId: string) => {
+    const project = projects.find(p => p.id === projectId);
+    return project?.name || 'Unknown Project';
   };
 
-  const resetForm = () => {
-    setTitle('');
-    setSelectedVendor('');
-    setNewVendorName('');
-    setAmount('');
-    setIsAddingVendor(false);
-    setShowVendorDropdown(false);
-    setMessage(null);
+  const getCategoryInfo = (category: ExpenseCategory) => {
+    return EXPENSE_CATEGORIES.find(cat => cat.key === category) || EXPENSE_CATEGORIES[0];
   };
 
-  return (
-    <ScrollView 
-      style={[styles.container, { backgroundColor: '#f2f2f2' }]}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-      }
-    >
-      <ThemedText type="title" style={[styles.screenTitle, { color: colors.primary }]}>
-        खर्च व्यवस्थापन
-      </ThemedText>
+  const renderExpenseCard = (expense: Expense) => {
+    const categoryInfo = getCategoryInfo(expense.category);
+    const projectName = getProjectName(expense.projectId);
 
-      {/* Add Expense Form */}
-      <ThemedView style={styles.formCard}>
-        <ThemedText type="subtitle" style={styles.cardTitle}>नवा खर्च जोडा</ThemedText>
-        
-        {/* Title Input */}
-        <View style={styles.inputGroup}>
-          <ThemedText style={styles.inputLabel}>शीर्षक *</ThemedText>
-          <TextInput
-            style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-            placeholder="खर्चाचे शीर्षक (उदा. भाजी खरेदी)"
-            placeholderTextColor={colors.text + '80'}
-            value={title}
-            onChangeText={setTitle}
-          />
+    return (
+      <View key={expense.id} style={[styles.expenseCard, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+        <View style={styles.expenseHeader}>
+          <View style={styles.expenseInfo}>
+            <Text style={[styles.expenseTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+              {expense.title}
+            </Text>
+            <Text style={[styles.projectName, { color: Colors[colorScheme ?? 'light'].icon }]}>
+              {projectName}
+            </Text>
+          </View>
+          <View style={styles.actionButtons}>
+            <TouchableOpacity
+              onPress={() => handleEditExpense(expense)}
+              style={styles.editButton}
+            >
+              <Ionicons name="pencil-outline" size={20} color="#4CAF50" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleDeleteExpense(expense)}
+              style={styles.deleteButton}
+            >
+              <Ionicons name="trash-outline" size={20} color="#ff4444" />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* Vendor Selection */}
-        <View style={styles.inputGroup}>
-          <ThemedText style={styles.inputLabel}>विक्रेता *</ThemedText>
-          
-          {!isAddingVendor ? (
-            <>
-              <TouchableOpacity
-                style={[styles.input, styles.dropdownButton, { borderColor: colors.border }]}
-                onPress={() => setShowVendorDropdown(!showVendorDropdown)}
-              >
-                <ThemedText style={[styles.dropdownText, { color: selectedVendor ? colors.text : colors.text + '80' }]}>
-                  {selectedVendor || 'विक्रेता निवडा'}
-                </ThemedText>
-                <ThemedText style={styles.dropdownIcon}>
-                  {showVendorDropdown ? '▲' : '▼'}
-                </ThemedText>
-              </TouchableOpacity>
+        <View style={styles.expenseDetails}>
+          <View style={styles.detailRow}>
+            <View style={styles.detailItem}>
+              <Ionicons name="business-outline" size={16} color={Colors[colorScheme ?? 'light'].icon} />
+              <Text style={[styles.detailText, { color: Colors[colorScheme ?? 'light'].text }]}>
+                {expense.vendor}
+              </Text>
+            </View>
+            <View style={styles.detailItem}>
+              <Ionicons name="calendar-outline" size={16} color={Colors[colorScheme ?? 'light'].icon} />
+              <Text style={[styles.detailText, { color: Colors[colorScheme ?? 'light'].text }]}>
+                {new Date(expense.date).toLocaleDateString()}
+              </Text>
+            </View>
+          </View>
 
-              {showVendorDropdown && (
-                <View style={[styles.dropdown, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-                  {vendors.length === 0 ? (
-                    <TouchableOpacity style={styles.dropdownItem}>
-                      <ThemedText style={[styles.dropdownItemText, { color: colors.text + '80' }]}>
-                        कोणतेही विक्रेते नाहीत
-                      </ThemedText>
+          <View style={styles.categoryRow}>
+            <View style={[styles.categoryBadge, { backgroundColor: categoryInfo.color + '20' }]}>
+              <Ionicons name={categoryInfo.icon as any} size={16} color={categoryInfo.color} />
+              <Text style={[styles.categoryText, { color: categoryInfo.color }]}>
+                {categoryInfo.label}
+              </Text>
+            </View>
+            <Text style={[styles.amountText, { color: Colors[colorScheme ?? 'light'].tint }]}>
+              ₹{expense.amount.toLocaleString()}
+            </Text>
+          </View>
+
+          {expense.notes && (
+            <Text style={[styles.notesText, { color: Colors[colorScheme ?? 'light'].icon }]}>
+              {expense.notes}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+        <View style={styles.loadingContainer}>
+          <Text style={[styles.loadingText, { color: Colors[colorScheme ?? 'light'].text }]}>
+            Loading expenses...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+      {/* Header */}
+      <View style={[styles.header, { backgroundColor: Colors[colorScheme ?? 'light'].tint }]}>
+        <View style={styles.headerContent}>
+          <Text style={styles.headerTitle}>Expenses</Text>
+          <Text style={styles.headerSubtitle}>
+            {expenses.length} expense{expenses.length !== 1 ? 's' : ''}
+          </Text>
+        </View>
+        <TouchableOpacity 
+          style={styles.addButton} 
+          onPress={() => setShowAddForm(true)}
+        >
+          <Ionicons name="add" size={24} color="white" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Expenses List */}
+      <ScrollView 
+        style={styles.scrollView}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
+        {expenses.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="receipt-outline" size={64} color={Colors[colorScheme ?? 'light'].icon} />
+            <Text style={[styles.emptyTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+              No Expenses Yet
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: Colors[colorScheme ?? 'light'].icon }]}>
+              Tap the + button to add your first expense
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.expensesList}>
+            {expenses
+              .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+              .map(renderExpenseCard)}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Add Expense Modal */}
+      {showAddForm && (
+        <View style={styles.modalOverlay}>
+          <ScrollView style={styles.modalScrollView}>
+            <View style={[styles.modal, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+              <Text style={[styles.modalTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+                Add New Expense
+              </Text>
+              
+              {/* Project Selection */}
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, { color: Colors[colorScheme ?? 'light'].text }]}>
+                  Project *
+                </Text>
+                <View style={[styles.pickerContainer, { borderColor: Colors[colorScheme ?? 'light'].icon }]}>
+                  {projects.map(project => (
+                    <TouchableOpacity
+                      key={project.id}
+                      style={[
+                        styles.projectOption,
+                        selectedProject === project.id && { backgroundColor: Colors[colorScheme ?? 'light'].tint + '20' }
+                      ]}
+                      onPress={() => setSelectedProject(project.id)}
+                    >
+                      <Text style={[
+                        styles.projectOptionText,
+                        { color: selectedProject === project.id ? Colors[colorScheme ?? 'light'].tint : Colors[colorScheme ?? 'light'].text }
+                      ]}>
+                        {project.name} - {project.clientName}
+                      </Text>
                     </TouchableOpacity>
-                  ) : (
-                    vendors.map((vendor) => (
-                      <TouchableOpacity
-                        key={vendor.id}
-                        style={styles.dropdownItem}
-                        onPress={() => {
-                          setSelectedVendor(vendor.name);
-                          setShowVendorDropdown(false);
-                        }}
-                      >
-                        <ThemedText style={[styles.dropdownItemText, { color: colors.text }]}>
-                          {vendor.name}
-                        </ThemedText>
-                      </TouchableOpacity>
-                    ))
-                  )}
+                  ))}
                 </View>
-              )}
+              </View>
+
+              <TextInput
+                style={[styles.input, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Expense title *"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={newExpense.title}
+                onChangeText={(text) => setNewExpense({ ...newExpense, title: text })}
+              />
+              
+              <TextInput
+                style={[styles.input, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Vendor *"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={newExpense.vendor}
+                onChangeText={(text) => setNewExpense({ ...newExpense, vendor: text })}
+              />
+              
+              <TextInput
+                style={[styles.input, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Amount *"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={newExpense.amount}
+                onChangeText={(text) => setNewExpense({ ...newExpense, amount: text })}
+                keyboardType="numeric"
+              />
 
               <TouchableOpacity
-                style={[styles.addVendorButton, { backgroundColor: colors.secondary + '20', borderColor: colors.secondary }]}
-                onPress={() => setIsAddingVendor(true)}
+                style={[styles.input, styles.dateButton, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                onPress={() => openDatePicker('add')}
               >
-                <ThemedText style={[styles.addVendorText, { color: colors.secondary }]}>
-                  ➕ नवा विक्रेता जोडा
-                </ThemedText>
+                <Text style={[styles.dateButtonText, { color: Colors[colorScheme ?? 'light'].text }]}>
+                  {newExpense.date || 'Select Date'}
+                </Text>
+                <Ionicons name="calendar-outline" size={20} color={Colors[colorScheme ?? 'light'].icon} />
               </TouchableOpacity>
-            </>
-          ) : (
-            <View style={styles.newVendorContainer}>
+
               <TextInput
-                style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-                placeholder="नव्या विक्रेत्याचे नाव"
-                placeholderTextColor={colors.text + '80'}
-                value={newVendorName}
-                onChangeText={setNewVendorName}
+                style={[styles.input, styles.textArea, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Notes (optional)"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={newExpense.notes}
+                onChangeText={(text) => setNewExpense({ ...newExpense, notes: text })}
+                multiline
+                numberOfLines={3}
               />
-              <View style={styles.vendorButtonRow}>
-                <TouchableOpacity
-                  style={[styles.vendorActionButton, { backgroundColor: colors.success }]}
-                  onPress={handleAddVendor}
+
+              {/* Category Selection */}
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, { color: Colors[colorScheme ?? 'light'].text }]}>
+                  Category
+                </Text>
+                <View style={styles.categoryGrid}>
+                  {EXPENSE_CATEGORIES.map(category => (
+                    <TouchableOpacity
+                      key={category.key}
+                      style={[
+                        styles.categoryOption,
+                        { 
+                          backgroundColor: newExpense.category === category.key 
+                            ? category.color + '20' 
+                            : 'transparent',
+                          borderColor: category.color
+                        }
+                      ]}
+                      onPress={() => setNewExpense({ ...newExpense, category: category.key })}
+                    >
+                      <Ionicons name={category.icon as any} size={16} color={category.color} />
+                      <Text style={[
+                        styles.categoryOptionText,
+                        { color: category.color }
+                      ]}>
+                        {category.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+              
+              <View style={styles.modalButtons}>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.cancelButton]} 
+                  onPress={() => setShowAddForm(false)}
                 >
-                  <ThemedText style={styles.vendorActionButtonText}>✅ जोडा</ThemedText>
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.vendorActionButton, { backgroundColor: colors.border }]}
-                  onPress={() => {
-                    setIsAddingVendor(false);
-                    setNewVendorName('');
-                  }}
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.addModalButton]} 
+                  onPress={handleAddExpense}
                 >
-                  <ThemedText style={[styles.vendorActionButtonText, { color: colors.text }]}>❌ रद्द करा</ThemedText>
+                  <Text style={styles.addModalButtonText}>Add Expense</Text>
                 </TouchableOpacity>
               </View>
             </View>
-          )}
+          </ScrollView>
         </View>
+      )}
 
-        {/* Amount Input */}
-        <View style={styles.inputGroup}>
-          <ThemedText style={styles.inputLabel}>रक्कम *</ThemedText>
-          <TextInput
-            style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-            placeholder="₹0"
-            placeholderTextColor={colors.text + '80'}
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="numeric"
-          />
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.actionButtons}>
-          <TouchableOpacity
-            style={[styles.submitButton, { backgroundColor: colors.primary }]}
-            onPress={handleAddExpense}
-            disabled={isAddingVendor}
-          >
-            <ThemedText style={styles.submitButtonText}>💾 खर्च जोडा</ThemedText>
-          </TouchableOpacity>
-          
-          <TouchableOpacity
-            style={[styles.resetButton, { backgroundColor: colors.border }]}
-            onPress={resetForm}
-          >
-            <ThemedText style={[styles.resetButtonText, { color: colors.text }]}>🔄 रिसेट</ThemedText>
-          </TouchableOpacity>
-        </View>
-
-        {message && (
-          <View style={[styles.messageContainer, { backgroundColor: colors.success + '20', borderColor: colors.success }]}>
-            <ThemedText style={[styles.message, { color: colors.success }]}>
-              {message}
-            </ThemedText>
-          </View>
-        )}
-      </ThemedView>
-
-      {/* Expense Summary */}
-      <ThemedView style={styles.summaryCard}>
-        <ThemedText type="subtitle" style={styles.cardTitle}>खर्चाचा सारांश</ThemedText>
-        
-        <View style={styles.summaryGrid}>
-          <View style={[styles.summaryItem, { backgroundColor: '#FFEBEE' }]}>
-            <ThemedText style={styles.summaryIcon}>📅</ThemedText>
-            <ThemedText style={styles.summaryLabel}>आजचे</ThemedText>
-            <ThemedText style={[styles.summaryAmount, { color: ThemeColors.muttonThali }]}>₹{summary.daily}</ThemedText>
-          </View>
-          
-          <View style={[styles.summaryItem, { backgroundColor: '#F3E5F5' }]}>
-            <ThemedText style={styles.summaryIcon}>📊</ThemedText>
-            <ThemedText style={styles.summaryLabel}>या आठवड्याचे</ThemedText>
-            <ThemedText style={[styles.summaryAmount, { color: ThemeColors.muttonThali }]}>₹{summary.weekly}</ThemedText>
-          </View>
-          
-          <View style={[styles.summaryItem, { backgroundColor: '#E8F5E8' }]}>
-            <ThemedText style={styles.summaryIcon}>📈</ThemedText>
-            <ThemedText style={styles.summaryLabel}>या महिन्याचे</ThemedText>
-            <ThemedText style={[styles.summaryAmount, { color: ThemeColors.muttonThali }]}>₹{summary.monthly}</ThemedText>
-          </View>
-        </View>
-      </ThemedView>
-
-      {/* Recent Expenses */}
-      <ThemedView style={styles.recentCard}>
-        <ThemedText type="subtitle" style={styles.cardTitle}>अलीकडील खर्च</ThemedText>
-        
-        {recent.length === 0 ? (
-          <ThemedText style={[styles.noDataText, { color: colors.text }]}>
-            अजून कोणतेही खर्च नाहीत
-          </ThemedText>
-        ) : (
-          <View style={styles.expensesList}>
-            {recent.map(expense => {
-              const expDate = new Date(expense.date);
-              const formattedDate = expDate.toLocaleDateString('mr-IN', { 
-                year: 'numeric', 
-                month: 'short', 
-                day: 'numeric' 
-              });
-              const formattedTime = expDate.toLocaleTimeString('mr-IN', { 
-                hour: '2-digit', 
-                minute: '2-digit' 
-              });
+      {/* Edit Expense Modal */}
+      {showEditForm && editingExpense && (
+        <View style={styles.modalOverlay}>
+          <ScrollView style={styles.modalScrollView}>
+            <View style={[styles.modal, { backgroundColor: Colors[colorScheme ?? 'light'].background }]}>
+              <Text style={[styles.modalTitle, { color: Colors[colorScheme ?? 'light'].text }]}>
+                Edit Expense
+              </Text>
               
-              return (
-                <View key={expense.id} style={[styles.expenseItem, { backgroundColor: colors.surface }]}>
-                  <View style={styles.expenseHeader}>
-                    <ThemedText style={[styles.expenseTitle, { color: colors.text }]}>
-                      {expense.title}
-                    </ThemedText>
-                    <ThemedText style={[styles.expenseAmount, { color: ThemeColors.muttonThali }]}>
-                      ₹{expense.amount}
-                    </ThemedText>
-                  </View>
-                  <ThemedText style={[styles.expenseVendor, { color: colors.text }]}>
-                    विक्रेता: {expense.vendor}
-                  </ThemedText>
-                  <ThemedText style={[styles.expenseDate, { color: colors.text + '80' }]}>
-                    {formattedDate} • {formattedTime}
-                  </ThemedText>
+              <TextInput
+                style={[styles.input, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Expense title *"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={editExpense.title}
+                onChangeText={(text) => setEditExpense({ ...editExpense, title: text })}
+              />
+              
+              <TextInput
+                style={[styles.input, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Vendor *"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={editExpense.vendor}
+                onChangeText={(text) => setEditExpense({ ...editExpense, vendor: text })}
+              />
+              
+              <TextInput
+                style={[styles.input, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Amount *"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={editExpense.amount}
+                onChangeText={(text) => setEditExpense({ ...editExpense, amount: text })}
+                keyboardType="numeric"
+              />
+
+              <TouchableOpacity
+                style={[styles.input, styles.dateButton, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                onPress={() => openDatePicker('edit')}
+              >
+                <Text style={[styles.dateButtonText, { color: Colors[colorScheme ?? 'light'].text }]}>
+                  {editExpense.date || 'Select Date'}
+                </Text>
+                <Ionicons name="calendar-outline" size={20} color={Colors[colorScheme ?? 'light'].icon} />
+              </TouchableOpacity>
+
+              <TextInput
+                style={[styles.input, styles.textArea, { 
+                  borderColor: Colors[colorScheme ?? 'light'].icon,
+                  color: Colors[colorScheme ?? 'light'].text,
+                  backgroundColor: Colors[colorScheme ?? 'light'].background
+                }]}
+                placeholder="Notes (optional)"
+                placeholderTextColor={Colors[colorScheme ?? 'light'].icon}
+                value={editExpense.notes}
+                onChangeText={(text) => setEditExpense({ ...editExpense, notes: text })}
+                multiline
+                numberOfLines={3}
+              />
+
+              {/* Category Selection */}
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, { color: Colors[colorScheme ?? 'light'].text }]}>
+                  Category
+                </Text>
+                <View style={styles.categoryGrid}>
+                  {EXPENSE_CATEGORIES.map(category => (
+                    <TouchableOpacity
+                      key={category.key}
+                      style={[
+                        styles.categoryOption,
+                        { 
+                          backgroundColor: editExpense.category === category.key 
+                            ? category.color + '20' 
+                            : 'transparent',
+                          borderColor: category.color
+                        }
+                      ]}
+                      onPress={() => setEditExpense({ ...editExpense, category: category.key })}
+                    >
+                      <Ionicons name={category.icon as any} size={16} color={category.color} />
+                      <Text style={[
+                        styles.categoryOptionText,
+                        { color: category.color }
+                      ]}>
+                        {category.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
-              );
-            })}
-          </View>
-        )}
-      </ThemedView>
-    </ScrollView>
+              </View>
+              
+              <View style={styles.modalButtons}>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.cancelButton]} 
+                  onPress={() => setShowEditForm(false)}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.addModalButton]} 
+                  onPress={handleUpdateExpense}
+                >
+                  <Text style={styles.addModalButtonText}>Update Expense</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Date Picker */}
+      {showDatePicker && (
+        <DateTimePicker
+          value={new Date(datePickerMode === 'add' ? newExpense.date : editExpense.date)}
+          mode="date"
+          display="default"
+          onChange={handleDateChange}
+        />
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
   },
-  screenTitle: {
-    fontSize: 28,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+  },
+  headerContent: {
+    flex: 1,
+  },
+  headerTitle: {
+    color: 'white',
+    fontSize: 24,
     fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 20,
-    color: '#000',
+    marginBottom: 2,
   },
-  formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+  headerSubtitle: {
+    color: 'white',
+    fontSize: 14,
+    opacity: 0.9,
   },
-  summaryCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+  addButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  recentCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+  scrollView: {
+    flex: 1,
   },
-  cardTitle: {
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    marginTop: 100,
+  },
+  emptyTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 16,
-    color: '#000',
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  inputLabel: {
-    fontSize: 16,
-    fontWeight: '600',
+    marginTop: 16,
     marginBottom: 8,
-    color: '#000',
   },
-  input: {
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
-    borderRadius: 8,
-    padding: 12,
+  emptySubtitle: {
     fontSize: 16,
-    backgroundColor: '#FFFFFF',
-    color: '#000',
+    textAlign: 'center',
+    lineHeight: 24,
   },
-  dropdownButton: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  expensesList: {
+    padding: 20,
   },
-  dropdownText: {
-    fontSize: 16,
-    flex: 1,
-  },
-  dropdownIcon: {
-    fontSize: 12,
-    color: '#666',
-    marginLeft: 8,
-  },
-  dropdown: {
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    maxHeight: 200,
-    marginTop: 4,
+  expenseCard: {
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  dropdownItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-  dropdownItemText: {
-    fontSize: 16,
-    color: '#000',
-  },
-  addVendorButton: {
-    marginTop: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  addVendorText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  newVendorContainer: {
-    marginTop: 8,
-  },
-  vendorButtonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginTop: 12,
-  },
-  vendorActionButton: {
-    flex: 1,
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  vendorActionButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginTop: 20,
-  },
-  submitButton: {
-    flex: 2,
-    padding: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  submitButtonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  resetButton: {
-    flex: 1,
-    padding: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  resetButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  messageContainer: {
-    marginTop: 16,
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  message: {
-    fontSize: 14,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  summaryGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  summaryItem: {
-    flex: 1,
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 12,
-    minHeight: 120,
-    justifyContent: 'center',
-  },
-  summaryIcon: {
-    fontSize: 24,
-    marginBottom: 8,
-  },
-  summaryLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 4,
-    color: '#000',
-  },
-  summaryAmount: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  noDataText: {
-    textAlign: 'center',
-    fontStyle: 'italic',
-    fontSize: 16,
-    padding: 20,
-  },
-  expensesList: {
-    gap: 12,
-  },
-  expenseItem: {
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#F8F9FA',
-    borderWidth: 1,
-    borderColor: '#E9ECEF',
+    shadowRadius: 3.84,
   },
   expenseHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: 12,
+  },
+  expenseInfo: {
+    flex: 1,
   },
   expenseTitle: {
     fontSize: 16,
-    fontWeight: '600',
-    flex: 1,
-    marginRight: 12,
-    color: '#000',
+    fontWeight: 'bold',
+    marginBottom: 4,
   },
-  expenseAmount: {
+  projectName: {
+    fontSize: 12,
+  },
+  actionButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  editButton: {
+    padding: 8,
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  expenseDetails: {
+    gap: 8,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  detailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  detailText: {
+    fontSize: 12,
+    marginLeft: 4,
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  categoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  categoryText: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginLeft: 4,
+  },
+  amountText: {
     fontSize: 16,
     fontWeight: 'bold',
   },
-  expenseVendor: {
-    fontSize: 14,
-    marginBottom: 4,
-    color: '#000',
-  },
-  expenseDate: {
+  notesText: {
     fontSize: 12,
     fontStyle: 'italic',
+    marginTop: 4,
+  },
+  modalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  modalScrollView: {
+    flex: 1,
+    width: '100%',
+  },
+  modal: {
+    width: '85%',
+    padding: 20,
+    borderRadius: 12,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    alignSelf: 'center',
+    marginVertical: 50,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  inputGroup: {
+    marginBottom: 15,
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    marginBottom: 8,
+  },
+  pickerContainer: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 8,
+  },
+  projectOption: {
+    padding: 12,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  projectOptionText: {
+    fontSize: 14,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 15,
+    fontSize: 16,
+  },
+  dateButton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dateButtonText: {
+    fontSize: 16,
+  },
+  textArea: {
+    height: 80,
+    textAlignVertical: 'top',
+  },
+  categoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  categoryOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    minWidth: '45%',
+  },
+  categoryOptionText: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginLeft: 6,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 10,
+  },
+  modalButton: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 5,
+  },
+  cancelButton: {
+    backgroundColor: '#f5f5f5',
+  },
+  cancelButtonText: {
+    color: '#666',
+    fontWeight: '500',
+  },
+  addModalButton: {
+    backgroundColor: '#0a7ea4',
+  },
+  addModalButtonText: {
+    color: 'white',
+    fontWeight: '500',
   },
 }); 

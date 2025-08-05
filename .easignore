@@ -1,0 +1,58 @@
+# .easignore - Files to exclude from EAS builds
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build artifacts
+dist/
+build/
+*.apk
+*.aab
+*.ipa
+*.dSYM.zip
+*.xcarchive
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Debug files
+*.map
+*.d.ts
+*.log
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+ehthumbs.db
+
+# Testing
+coverage/
+*.test.js
+*.spec.js
+__tests__/
+__mocks__/
+
+# Documentation
+docs/
+*.md
+
+# Misc
+*.bak
+*.tmp
+*.patch
+*.diff
+*.orig
+
